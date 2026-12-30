@@ -1,0 +1,35 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: nim
+
+# Inflate the upstream NGINX chart with kustomize (ArgoCD repo-server has
+# --enable-helm --load-restrictor LoadRestrictionsNone from argocd-cm).
+helmCharts:
+  - name: nim
+    repo: https://helm.nginx.com/stable
+    version: 2.5.2
+    releaseName: nim
+    namespace: nim
+    valuesFile: ../../values/nim-values.yaml
+    kubeVersion: v1.36.4
+    # The chart refuses to render without a non-empty adminPasswordHash. This is
+    # a throwaway placeholder only: the rendered Secret/nms-auth is deleted
+    # below, so this value never reaches the cluster.
+    valuesInline:
+      adminPasswordHash: "!out-of-band"
+
+# adminPasswordHash is not in git. The chart renders Secret/nms-auth from it;
+# drop that Secret so ArgoCD never manages it, and keep the real one out of band:
+#   kubectl -n nim create secret generic nms-auth \
+#     --from-literal=auth="admin:$(/opt/homebrew/bin/openssl passwd -6 '<PASSWORD>')"
+patches:
+  - target:
+      version: v1
+      kind: Secret
+      name: nms-auth
+    patch: |-
+      $patch: delete
+      apiVersion: v1
+      kind: Secret
+      metadata:
+        name: nms-auth
